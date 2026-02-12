@@ -1,0 +1,12 @@
+[package]
+name = "postflop-solver-python"
+version = "0.1.0"
+edition = "2021"
+
+[lib]
+name = "postflop_solver"
+crate-type = ["cdylib"]
+
+[dependencies]
+postflop-solver = { path = "..", default-features = false, features = ["rayon"] }
+pyo3 = { version = "0.23", features = ["extension-module"] }
