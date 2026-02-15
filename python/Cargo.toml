@@ -8,5 +8,7 @@ name = "postflop_solver"
 crate-type = ["cdylib"]
 
 [dependencies]
-postflop-solver = { path = "..", default-features = false, features = ["rayon"] }
-pyo3 = { version = "0.23", features = ["extension-module"] }
+postflop-solver = { path = "..", default-features = false, features = ["rayon", "bincode"] }
+pyo3 = { version = "0.28", features = ["extension-module"] }
+bincode = "=2.0.0-rc.3"
+bincode_derive = "=2.0.0-rc.3"

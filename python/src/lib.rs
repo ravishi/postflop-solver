@@ -2,39 +2,40 @@ extern crate postflop_solver as solver;
 
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
+use pyo3::types::{PyBytes, PyDict};
 
 fn to_py_err(e: String) -> PyErr {
     PyValueError::new_err(e)
 }
 
-fn action_to_py(action: solver::Action) -> PyObject {
-    Python::with_gil(|py| match action {
+fn action_to_py(py: Python<'_>, action: solver::Action) -> Py<PyAny> {
+    match action {
         solver::Action::None => "None".into_pyobject(py).unwrap().into_any().unbind(),
         solver::Action::Fold => "Fold".into_pyobject(py).unwrap().into_any().unbind(),
         solver::Action::Check => "Check".into_pyobject(py).unwrap().into_any().unbind(),
         solver::Action::Call => "Call".into_pyobject(py).unwrap().into_any().unbind(),
         solver::Action::Bet(n) => {
-            let d = pyo3::types::PyDict::new(py);
+            let d = PyDict::new(py);
             d.set_item("Bet", n).unwrap();
             d.into_any().unbind()
         }
         solver::Action::Raise(n) => {
-            let d = pyo3::types::PyDict::new(py);
+            let d = PyDict::new(py);
             d.set_item("Raise", n).unwrap();
             d.into_any().unbind()
         }
         solver::Action::AllIn(n) => {
-            let d = pyo3::types::PyDict::new(py);
+            let d = PyDict::new(py);
             d.set_item("AllIn", n).unwrap();
             d.into_any().unbind()
         }
         solver::Action::Chance(c) => {
-            let d = pyo3::types::PyDict::new(py);
+            let d = PyDict::new(py);
             d.set_item("Chance", solver::card_to_string(c).unwrap_or_default())
                 .unwrap();
             d.into_any().unbind()
         }
-    })
+    }
 }
 
 fn action_from_py(obj: &Bound<'_, PyAny>) -> PyResult<solver::Action> {
@@ -46,7 +47,7 @@ fn action_from_py(obj: &Bound<'_, PyAny>) -> PyResult<solver::Action> {
             _ => return Err(PyValueError::new_err(format!("Unknown action: {}", s))),
         }
     }
-    if let Ok(d) = obj.downcast::<pyo3::types::PyDict>() {
+    if let Ok(d) = obj.downcast::<PyDict>() {
         if let Some(v) = d.get_item("Bet")? {
             return Ok(solver::Action::Bet(v.extract()?));
         }
@@ -181,6 +182,7 @@ impl TreeConfig {
     ))]
     #[allow(clippy::too_many_arguments)]
     fn new(
+        py: Python<'_>,
         initial_state: &str,
         starting_pot: i32,
         effective_stack: i32,
@@ -206,31 +208,29 @@ impl TreeConfig {
             }
         };
 
-        Python::with_gil(|py| {
-            let flop_oop = flop_bet_sizes.0.borrow(py);
-            let flop_ip = flop_bet_sizes.1.borrow(py);
-            let turn_oop = turn_bet_sizes.0.borrow(py);
-            let turn_ip = turn_bet_sizes.1.borrow(py);
-            let river_oop = river_bet_sizes.0.borrow(py);
-            let river_ip = river_bet_sizes.1.borrow(py);
+        let flop_oop = flop_bet_sizes.0.borrow(py);
+        let flop_ip = flop_bet_sizes.1.borrow(py);
+        let turn_oop = turn_bet_sizes.0.borrow(py);
+        let turn_ip = turn_bet_sizes.1.borrow(py);
+        let river_oop = river_bet_sizes.0.borrow(py);
+        let river_ip = river_bet_sizes.1.borrow(py);
 
-            Ok(TreeConfig {
-                inner: solver::TreeConfig {
-                    initial_state: board_state,
-                    starting_pot,
-                    effective_stack,
-                    rake_rate,
-                    rake_cap,
-                    flop_bet_sizes: [flop_oop.inner.clone(), flop_ip.inner.clone()],
-                    turn_bet_sizes: [turn_oop.inner.clone(), turn_ip.inner.clone()],
-                    river_bet_sizes: [river_oop.inner.clone(), river_ip.inner.clone()],
-                    turn_donk_sizes: turn_donk_sizes.map(|d| d.borrow(py).inner.clone()),
-                    river_donk_sizes: river_donk_sizes.map(|d| d.borrow(py).inner.clone()),
-                    add_allin_threshold,
-                    force_allin_threshold,
-                    merging_threshold,
-                },
-            })
+        Ok(TreeConfig {
+            inner: solver::TreeConfig {
+                initial_state: board_state,
+                starting_pot,
+                effective_stack,
+                rake_rate,
+                rake_cap,
+                flop_bet_sizes: [flop_oop.inner.clone(), flop_ip.inner.clone()],
+                turn_bet_sizes: [turn_oop.inner.clone(), turn_ip.inner.clone()],
+                river_bet_sizes: [river_oop.inner.clone(), river_ip.inner.clone()],
+                turn_donk_sizes: turn_donk_sizes.map(|d| d.borrow(py).inner.clone()),
+                river_donk_sizes: river_donk_sizes.map(|d| d.borrow(py).inner.clone()),
+                add_allin_threshold,
+                force_allin_threshold,
+                merging_threshold,
+            },
         })
     }
 
@@ -315,14 +315,14 @@ impl ActionTree {
             .map_err(to_py_err)
     }
 
-    fn invalid_terminals(&self) -> PyResult<Vec<Vec<PyObject>>> {
+    fn invalid_terminals<'py>(&self, py: Python<'py>) -> PyResult<Vec<Vec<Py<PyAny>>>> {
         Ok(self
             .inner
             .as_ref()
             .ok_or_else(|| PyValueError::new_err("ActionTree has been consumed by PostFlopGame"))?
             .invalid_terminals()
             .into_iter()
-            .map(|line| line.into_iter().map(action_to_py).collect())
+            .map(|line| line.into_iter().map(|a| action_to_py(py, a)).collect())
             .collect())
     }
 }
@@ -400,11 +400,11 @@ impl PostFlopGame {
         self.inner.is_chance_node()
     }
 
-    fn available_actions(&self) -> Vec<PyObject> {
+    fn available_actions<'py>(&self, py: Python<'py>) -> Vec<Py<PyAny>> {
         self.inner
             .available_actions()
             .into_iter()
-            .map(action_to_py)
+            .map(|a| action_to_py(py, a))
             .collect()
     }
 
@@ -493,6 +493,20 @@ impl PostFlopGame {
 
     fn current_locking_strategy(&self) -> Option<Vec<f32>> {
         self.inner.current_locking_strategy()
+    }
+
+    fn to_bytes<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyBytes>> {
+        let mut buf = Vec::new();
+        solver::save_data_into_std_write(&self.inner, "", &mut buf, None).map_err(to_py_err)?;
+        Ok(PyBytes::new(py, &buf))
+    }
+
+    #[staticmethod]
+    fn from_bytes(data: &[u8]) -> PyResult<Self> {
+        let mut cursor = std::io::Cursor::new(data);
+        let (game, _memo): (solver::PostFlopGame, String) =
+            solver::load_data_from_std_read(&mut cursor, None).map_err(to_py_err)?;
+        Ok(PostFlopGame { inner: game })
     }
 }
 
