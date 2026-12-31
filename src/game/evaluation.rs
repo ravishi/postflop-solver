@@ -2,15 +2,6 @@ use super::*;
 use crate::sliceop::*;
 use std::mem::MaybeUninit;
 
-#[inline]
-fn min(x: f64, y: f64) -> f64 {
-    if x < y {
-        x
-    } else {
-        y
-    }
-}
-
 impl PostFlopGame {
     pub(super) fn evaluate_internal(
         &self,
@@ -21,7 +12,7 @@ impl PostFlopGame {
     ) {
         let pot = (self.tree_config.starting_pot + 2 * node.amount) as f64;
         let half_pot = 0.5 * pot;
-        let rake = min(pot * self.tree_config.rake_rate, self.tree_config.rake_cap);
+        let rake = self.tree_config.taken_from(pot);
         let amount_win = (half_pot - rake) / self.num_combinations;
         let amount_lose = -half_pot / self.num_combinations;
 
@@ -261,7 +252,7 @@ impl PostFlopGame {
     ) {
         let pot = (self.tree_config.starting_pot + 2 * node.amount) as f64;
         let half_pot = 0.5 * pot;
-        let rake = min(pot * self.tree_config.rake_rate, self.tree_config.rake_cap);
+        let rake = self.tree_config.taken_from(pot);
         let amount_win = ((half_pot - rake) / self.bunching_num_combinations) as f32;
         let amount_lose = (-half_pot / self.bunching_num_combinations) as f32;
         let amount_tie = (-0.5 * rake / self.bunching_num_combinations) as f32;

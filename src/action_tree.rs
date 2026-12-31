@@ -69,6 +69,8 @@ pub enum BoardState {
 ///     effective_stack: 900,
 ///     rake_rate: 0.05,
 ///     rake_cap: 30.0,
+///     jackpot_fee: 0.0,
+///     jackpot_min_pot: 0,
 ///     flop_bet_sizes: Default::default(),
 ///     turn_bet_sizes: [bet_sizes.clone(), bet_sizes.clone()],
 ///     river_bet_sizes: [bet_sizes.clone(), bet_sizes.clone()],
@@ -96,6 +98,13 @@ pub struct TreeConfig {
 
     /// Rake cap. Must be non-negative.
     pub rake_cap: f64,
+
+    /// Flat fee taken, on top of the rake, from every pot of at least
+    /// `jackpot_min_pot`. The rake is computed on the rest of the pot.
+    pub jackpot_fee: f64,
+
+    /// Smallest pot that pays the jackpot fee.
+    pub jackpot_min_pot: i32,
 
     /// Bet size options of each player for the flop.
     pub flop_bet_sizes: [BetSizeOptions; 2],
@@ -131,6 +140,19 @@ pub struct TreeConfig {
     ///
     /// Personal recommendation: around `0.1`
     pub merging_threshold: f64,
+}
+
+impl TreeConfig {
+    /// Rake and jackpot fee taken from a pot of this size.
+    pub fn taken_from(&self, pot: f64) -> f64 {
+        let fee = if pot >= self.jackpot_min_pot as f64 {
+            self.jackpot_fee
+        } else {
+            0.0
+        };
+        let rake = (pot - fee) * self.rake_rate;
+        rake.min(self.rake_cap) + fee
+    }
 }
 
 /// A struct representing an abstract game tree.
@@ -446,6 +468,20 @@ impl ActionTree {
             return Err(format!(
                 "Rake cap must be non-negative: {}",
                 config.rake_cap
+            ));
+        }
+
+        if config.jackpot_fee < 0.0 {
+            return Err(format!(
+                "Jackpot fee must be non-negative: {}",
+                config.jackpot_fee
+            ));
+        }
+
+        if config.jackpot_fee > config.jackpot_min_pot as f64 {
+            return Err(format!(
+                "Jackpot fee must not exceed the smallest pot that pays it: {} > {}",
+                config.jackpot_fee, config.jackpot_min_pot
             ));
         }
 

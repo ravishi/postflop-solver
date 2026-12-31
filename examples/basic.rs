@@ -24,6 +24,8 @@ fn main() {
         effective_stack: 900,
         rake_rate: 0.0,
         rake_cap: 0.0,
+        jackpot_fee: 0.0,
+        jackpot_min_pot: 0,
         flop_bet_sizes: [bet_sizes.clone(), bet_sizes.clone()], // [OOP, IP]
         turn_bet_sizes: [bet_sizes.clone(), bet_sizes.clone()],
         river_bet_sizes: [bet_sizes.clone(), bet_sizes],

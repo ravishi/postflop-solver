@@ -548,6 +548,38 @@ fn always_win_raked() {
 }
 
 #[test]
+fn always_win_with_jackpot_fee() {
+    let lose_range_str = "KK-22,K9-K2,Q8-Q2,J8-J2,T8-T2,92+,82+,72+,62+";
+    let winnings = |jackpot_min_pot| {
+        let card_config = CardConfig {
+            range: ["AA".parse().unwrap(), lose_range_str.parse().unwrap()],
+            flop: flop_from_str("AcAdKh").unwrap(),
+            ..Default::default()
+        };
+        let tree_config = TreeConfig {
+            starting_pot: 60,
+            effective_stack: 970,
+            rake_rate: 0.05,
+            rake_cap: 10.0,
+            jackpot_fee: 2.0,
+            jackpot_min_pot,
+            ..Default::default()
+        };
+        let action_tree = ActionTree::new(tree_config).unwrap();
+        let mut game = PostFlopGame::with_config(card_config, action_tree).unwrap();
+        game.allocate_memory(false);
+        finalize(&mut game);
+        game.cache_normalized_weights();
+        compute_average(&game.expected_values(0), game.normalized_weights(0))
+    };
+
+    // the pot of 60 pays the fee of 2 and then 5% of the remaining 58
+    assert!((winnings(60) - 55.1).abs() < 1e-4);
+    // one chip short of the fee: 5% of the whole pot
+    assert!((winnings(61) - 57.0).abs() < 1e-4);
+}
+
+#[test]
 fn always_lose() {
     // be careful for straight flushes
     let lose_range_str = "KK-22,K9-K2,Q8-Q2,J8-J2,T8-T2,92+,82+,72+,62+";

@@ -78,7 +78,8 @@ impl Game for PostFlopGame {
 
     #[inline]
     fn is_raked(&self) -> bool {
-        self.tree_config.rake_rate > 0.0 && self.tree_config.rake_cap > 0.0
+        let config = &self.tree_config;
+        (config.rake_rate > 0.0 && config.rake_cap > 0.0) || config.jackpot_fee > 0.0
     }
 
     #[inline]
