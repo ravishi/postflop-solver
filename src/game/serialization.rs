@@ -1,5 +1,7 @@
 use super::*;
 
+use crate::bet_size::*;
+
 use crate::interface::*;
 use crate::utility::*;
 use std::cell::Cell;
@@ -102,6 +104,49 @@ impl PostFlopGame {
 
 static VERSION_STR: &str = "2026-12-31";
 
+/// Games saved before the jackpot fee existed, which are still read.
+static NO_FEE_VERSION_STR: &str = "2023-03-19";
+
+/// `TreeConfig` as those games hold it. The field order is the file format.
+#[derive(bincode::Decode)]
+struct NoFeeTreeConfig {
+    initial_state: BoardState,
+    starting_pot: i32,
+    effective_stack: i32,
+    rake_rate: f64,
+    rake_cap: f64,
+    flop_bet_sizes: [BetSizeOptions; 2],
+    turn_bet_sizes: [BetSizeOptions; 2],
+    river_bet_sizes: [BetSizeOptions; 2],
+    turn_donk_sizes: Option<DonkSizeOptions>,
+    river_donk_sizes: Option<DonkSizeOptions>,
+    add_allin_threshold: f64,
+    force_allin_threshold: f64,
+    merging_threshold: f64,
+}
+
+impl From<NoFeeTreeConfig> for TreeConfig {
+    fn from(old: NoFeeTreeConfig) -> Self {
+        Self {
+            initial_state: old.initial_state,
+            starting_pot: old.starting_pot,
+            effective_stack: old.effective_stack,
+            rake_rate: old.rake_rate,
+            rake_cap: old.rake_cap,
+            jackpot_fee: 0.0,
+            jackpot_min_pot: 0,
+            flop_bet_sizes: old.flop_bet_sizes,
+            turn_bet_sizes: old.turn_bet_sizes,
+            river_bet_sizes: old.river_bet_sizes,
+            turn_donk_sizes: old.turn_donk_sizes,
+            river_donk_sizes: old.river_donk_sizes,
+            add_allin_threshold: old.add_allin_threshold,
+            force_allin_threshold: old.force_allin_threshold,
+            merging_threshold: old.merging_threshold,
+        }
+    }
+}
+
 thread_local! {
     static PTR_BASE: Cell<[*const u8; 2]> = Cell::new([ptr::null(); 2]);
     static CHANCE_BASE: Cell<*const u8> = Cell::new(ptr::null());
@@ -178,7 +223,7 @@ impl Decode for PostFlopGame {
     fn decode<D: Decoder>(decoder: &mut D) -> Result<Self, DecodeError> {
         // version check
         let version = String::decode(decoder)?;
-        if version != VERSION_STR {
+        if version != VERSION_STR && version != NO_FEE_VERSION_STR {
             return Err(DecodeError::OtherString(format!(
                 "Version mismatch: expected '{VERSION_STR}', but got '{version}'"
             )));
@@ -188,7 +233,11 @@ impl Decode for PostFlopGame {
         let mut game = Self {
             state: Decode::decode(decoder)?,
             card_config: Decode::decode(decoder)?,
-            tree_config: Decode::decode(decoder)?,
+            tree_config: if version == NO_FEE_VERSION_STR {
+                NoFeeTreeConfig::decode(decoder)?.into()
+            } else {
+                Decode::decode(decoder)?
+            },
             added_lines: Decode::decode(decoder)?,
             removed_lines: Decode::decode(decoder)?,
             action_root: Decode::decode(decoder)?,
