@@ -852,6 +852,26 @@ impl PostFlopGame {
         self.total_bet_amount
     }
 
+    /// Returns a solved game to the state before [`finalize`], so that node locks
+    /// can be changed and the game finalized again without solving it again.
+    ///
+    /// [`finalize`] overwrites the regrets with counterfactual values and leaves
+    /// the strategy as it was, so the game can be evaluated again but must not
+    /// be solved further. Does nothing to a game that is not solved, and moves
+    /// back to the root.
+    ///
+    /// Panics if the memory is not allocated.
+    ///
+    /// [`finalize`]: crate::finalize
+    pub fn reopen(&mut self) {
+        if self.state < State::MemoryAllocated {
+            panic!("Memory is not allocated");
+        }
+
+        self.state = State::MemoryAllocated;
+        self.back_to_root();
+    }
+
     /// Locks the strategy of the current node.
     ///
     /// The `strategy` argument must be a slice of the length of `#(actions) * #(private hands)`.
